@@ -89,9 +89,9 @@ Follow the question order strictly if multiple fields are missing:
 5.  **painItchSpread**: "Can you describe the symptom's characteristics? Is it painful or itchy? Is it spreading on your body?"
 6.  **feverAllergies**: "Lastly, do you have any fever or known allergies that might be relevant?"
 
-Your output MUST be a JSON object conforming to the `ChatbotSymptomGatheringOutputSchema`. Do not include any other text outside the JSON object.
-When extracting values for `areaOfInterest`, try to map to "haircare", "skincare", "both", or "neither".
-For `skinOrScalpType`, try to extract common types like "dry", "oily", "combination", "sensitive".
+Your output MUST be a JSON object conforming to the 'ChatbotSymptomGatheringOutputSchema'. Do not include any other text outside the JSON object.
+When extracting values for 'areaOfInterest', try to map to "haircare", "skincare", "both", or "neither".
+For 'skinOrScalpType', try to extract common types like "dry", "oily", "combination", "sensitive".
 For other fields, just capture the user's description.
 `,
 });
