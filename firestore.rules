@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * ===================================================================
+     * Documentation
+     * ===================================================================
+     *
+     * Core Philosophy:
+     * This ruleset enforces a strict user-ownership model, often referred to as a "data silo"
+     * architecture. All user-generated data is private and accessible only by the user who
+     * created it. There are no public or shared collections.
+     *
+     * Data Structure:
+     * The entire data model is hierarchical, starting with a top-level `/users` collection.
+     * Each user has a single document in this collection, identified by their unique Firebase
+     * Authentication UID. All other data related to that user (chat sessions, prescriptions,
+     * reminders, etc.) is stored in subcollections nested under their specific user document
+     * (e.g., `/users/{userId}/chatSessions/{sessionId}`).
+     *
+     * Key Security Decisions:
+     * - Strict Ownership: Access to any document is granted only if the request's
+     *   authentication UID matches the `{userId}` wildcard in the document's path.
+     * - No User Enumeration: Listing the top-level `/users` collection is explicitly
+     *   disallowed to prevent leaking the application's user list.
+     * - All Data is Private: By default, all collections and subcollections are private to
+     *   their owner. There are no publicly readable collections.
+     *
+     * Denormalization for Authorization:
+     * To ensure fast and secure authorization checks, this ruleset relies on denormalization.
+     * The user's UID (`userId`) is copied as a field into every document within their
+     * data tree. For example, a document at `/users/abc/reminders/xyz` must contain the
+     * field `{ "userId": "abc" }`. This allows rules to validate ownership directly from the
+     * document's data without performing slow and costly `get()` calls on parent documents.
+     *
+     * Structural Segregation:
+     * The hierarchical structure naturally segregates each user's data into their own
+     * isolated tree. This prevents any possibility of data from different users being mixed
+     * within the same collection, simplifying query security and access control.
+     *
+     */
+
+    // ===================================================================
+    // Helper Functions
+    // ===================================================================
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the currently authenticated user is the owner of the resource
+     * identified by the given userId.
+     * @param userId The user ID to check against the authenticated user's UID.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Checks if a document exists and the current user is the owner.
+     * Used for safe updates and deletes.
+     * @param userId The user ID to check against the authenticated user's UID.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * Validates that the user profile's internal ID matches its path ID upon creation.
+     * This enforces relational integrity from the start.
+     * @param userId The user ID from the path.
+     */
+    function isConsistentUserProfileOnCreate(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * Enforces immutability of the UserProfile's ID on update.
+     * Prevents changing the core identifier of the user document.
+     */
+    function isUserProfileIdImmutable() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates that a subcollection document's internal userId matches its path.
+     * This enforces relational integrity upon creation.
+     * @param userId The user ID from the path.
+     */
+    function isConsistentChildOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Enforces immutability of a subcollection document's userId on update.
+     * Prevents re-assigning ownership of the document.
+     */
+    function isChildUserIdImmutable() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    /**
+     * Validates relational integrity for a new ChatMessage.
+     * Ensures the internal userId and sessionId match the document's path.
+     * This relies on the critical assumption that 'userId' is denormalized onto the message.
+     * @param userId The user ID from the path.
+     * @param chatSessionId The chat session ID from the path.
+     */
+    function isConsistentMessageOnCreate(userId, chatSessionId) {
+      let data = request.resource.data;
+      return data.userId == userId && data.sessionId == chatSessionId;
+    }
+
+    /**
+     * Enforces immutability of relational IDs (userId, sessionId) for a ChatMessage.
+     * Prevents re-assigning a message to a different user or session.
+     */
+    function isMessageIdImmutable() {
+      let incomingData = request.resource.data;
+      let existingData = resource.data;
+      return incomingData.userId == existingData.userId
+          && incomingData.sessionId == existingData.sessionId;
+    }
+
+
+    // ===================================================================
+    // Collection Rules
+    // ===================================================================
+
+    /**
+     * @description Manages user profile documents. A user can create their own profile,
+     *              and can only read or write their own data.
+     * @path /users/{userId}
+     * @allow (create) An authenticated user creates their own profile document, where the
+     *          document ID `{userId}` matches their auth UID.
+     * @deny  (list) A user attempts to list all user profiles in the system.
+     * @principle Restricts access to a user's own data tree and enforces self-creation.
+     */
+    match /users/{userId} {
+      // READ rules
+      allow get: if isOwner(userId);
+      allow list: if false; // Disallow user enumeration for security
+
+      // WRITE rules
+      allow create: if isOwner(userId) && isConsistentUserProfileOnCreate(userId);
+      allow update: if isExistingOwner(userId) && isUserProfileIdImmutable();
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description Manages chat sessions for a user. A user can only access
+       *              their own chat sessions.
+       * @path /users/{userId}/chatSessions/{chatSessionId}
+       * @allow (create) An authenticated user creates a new chat session under their own
+       *          user ID.
+       * @deny  (get) A user `abc` attempts to read a chat session belonging to user `xyz`.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /chatSessions/{chatSessionId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+
+        /**
+         * @description Manages individual messages within a chat session. Access is
+         *              restricted to the owner of the parent chat session.
+         * @path /users/{userId}/chatSessions/{chatSessionId}/messages/{messageId}
+         * @allow (list) The owner of the chat session lists all messages within it.
+         * @deny  (create) A user attempts to create a message in another user's session.
+         * @principle Enforces ownership via denormalized IDs (`userId`, `sessionId`) to
+         *              avoid costly `get` calls on parent documents.
+         */
+        match /messages/{messageId} {
+          // READ rules
+          allow get: if isOwner(userId);
+          allow list: if isOwner(userId);
+
+          // WRITE rules
+          allow create: if isOwner(userId) && isConsistentMessageOnCreate(userId, chatSessionId);
+          allow update: if isExistingOwner(userId) && isMessageIdImmutable();
+          allow delete: if isExistingOwner(userId);
+        }
+      }
+
+      /**
+       * @description Manages image analysis records for a user.
+       * @path /users/{userId}/imageAnalyses/{imageAnalysisId}
+       * @allow (get) A user reads their own image analysis results.
+       * @deny  (update) A user `abc` attempts to modify an image analysis record
+       *          belonging to user `xyz`.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /imageAnalyses/{imageAnalysisId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Manages AI-driven triage analysis reports for a user.
+       * @path /users/{userId}/triageAnalyses/{triageAnalysisId}
+       * @allow (list) A user lists all of their past triage reports.
+       * @deny  (delete) A user attempts to delete a report they do not own.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /triageAnalyses/{triageAnalysisId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Manages prescription records uploaded by a user.
+       * @path /users/{userId}/prescriptions/{prescriptionId}
+       * @allow (create) A user uploads a new prescription document for themselves.
+       * @deny  (get) An unauthenticated user attempts to read a prescription.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /prescriptions/{prescriptionId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Manages visit notes records uploaded by a user.
+       * @path /users/{userId}/visitNotes/{visitNoteId}
+       * @allow (update) A user edits the content of one of their own visit notes.
+       * @deny  (list) User `abc` attempts to list the visit notes of user `xyz`.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /visitNotes/{visitNoteId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Manages reminders set by a user.
+       * @path /users/{userId}/reminders/{reminderId}
+       * @allow (delete) A user deletes a reminder they previously created.
+       * @deny  (create) A user attempts to create a reminder for another user.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /reminders/{reminderId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Manages symptom progress logs for a user.
+       * @path /users/{userId}/symptomProgress/{symptomProgressId}
+       * @allow (create) A user creates a new log to track their symptom progress.
+       * @deny  (get) User `abc` tries to read a symptom log from user `xyz`.
+       * @principle Enforces document ownership and validates relational integrity.
+       */
+      match /symptomProgress/{symptomProgressId} {
+        // READ rules
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // WRITE rules
+        allow create: if isOwner(userId) && isConsistentChildOnCreate(userId);
+        allow update: if isExistingOwner(userId) && isChildUserIdImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}

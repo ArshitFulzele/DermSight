@@ -1,0 +1,626 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user's profile and basic patient information within the DermSight platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserProfile entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the user or patient."
+        },
+        "age": {
+          "type": "number",
+          "description": "The age of the user or patient."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the user, used for login and communication.",
+          "format": "email"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "The mobile number of the user, potentially used for login and communication."
+        },
+        "themePreference": {
+          "type": "string",
+          "description": "User's preferred UI theme (e.g., 'light', 'dark', 'deep-teal')."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the user profile was created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp when the user profile was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "age"
+      ]
+    },
+    "ChatSession": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ChatSession",
+      "type": "object",
+      "description": "Represents a single conversational session with the AI chatbot for a user's symptom triage.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ChatSession entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who initiated the chat session. (Relationship: UserProfile 1:N ChatSession)"
+        },
+        "startTime": {
+          "type": "string",
+          "description": "The timestamp when the chat session started.",
+          "format": "date-time"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "The timestamp when the chat session ended."
+        },
+        "initialSymptomDescription": {
+          "type": "string",
+          "description": "The user's initial description of their symptom."
+        },
+        "symptomCategory": {
+          "type": "string",
+          "description": "The broad category of the symptom identified during the chat (e.g., 'skincare', 'haircare')."
+        },
+        "skinOrScalpType": {
+          "type": "string",
+          "description": "The user's reported skin or scalp type (e.g., 'oily', 'dry', 'sensitive')."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "startTime"
+      ]
+    },
+    "ChatMessage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ChatMessage",
+      "type": "object",
+      "description": "Represents an individual message exchanged within a ChatSession.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ChatMessage entity."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Reference to the ChatSession this message belongs to. (Relationship: ChatSession 1:N ChatMessage)"
+        },
+        "sender": {
+          "type": "string",
+          "description": "Indicates who sent the message (e.g., 'user', 'ai')."
+        },
+        "content": {
+          "type": "string",
+          "description": "The textual content of the message."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The timestamp when the message was sent.",
+          "format": "date-time"
+        },
+        "isGuidedQuestion": {
+          "type": "boolean",
+          "description": "Indicates if the message from the AI was a guided follow-up question."
+        },
+        "questionType": {
+          "type": "string",
+          "description": "Categorizes the type of guided question (e.g., 'start_date', 'pain_level', 'spreading')."
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "sender",
+        "content",
+        "timestamp"
+      ]
+    },
+    "ImageAnalysis": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ImageAnalysis",
+      "type": "object",
+      "description": "Stores the results and metadata of an image upload and analysis for a specific symptom.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ImageAnalysis entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who uploaded the images. (Relationship: UserProfile 1:N ImageAnalysis)"
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Reference to the ChatSession during which these images were uploaded. (Relationship: ChatSession 1:N ImageAnalysis)"
+        },
+        "imageUrls": {
+          "type": "array",
+          "description": "An array of URLs pointing to the uploaded images of the affected area.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "highlightedRegionUrls": {
+          "type": "array",
+          "description": "An array of URLs pointing to images with the affected region visually highlighted.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "broadClassification": {
+          "type": "string",
+          "description": "The broad classification of the symptom detected in the images (e.g., 'Rash', 'Acne', 'Allergy', 'Unknown')."
+        },
+        "analysisTimestamp": {
+          "type": "string",
+          "description": "The timestamp when the image analysis was performed.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "sessionId",
+        "imageUrls",
+        "broadClassification",
+        "analysisTimestamp"
+      ]
+    },
+    "TriageAnalysis": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "TriageAnalysis",
+      "type": "object",
+      "description": "Represents the multimodal risk engine's final output for a user's symptom assessment.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the TriageAnalysis entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile for whom this analysis was conducted. (Relationship: UserProfile 1:N TriageAnalysis)"
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Reference to the ChatSession that provided the conversational context for this analysis. (Relationship: ChatSession 1:N TriageAnalysis)"
+        },
+        "imageAnalysisId": {
+          "type": "string",
+          "description": "Optional reference to the ImageAnalysis if images were part of this triage. (Relationship: ImageAnalysis 1:1 TriageAnalysis)"
+        },
+        "riskLevel": {
+          "type": "string",
+          "description": "The AI-generated risk level for the reported symptom (e.g., 'Low', 'Medium', 'High')."
+        },
+        "urgencyScore": {
+          "type": "number",
+          "description": "A numerical score indicating the urgency of the situation (0-100)."
+        },
+        "aiConfidenceScore": {
+          "type": "number",
+          "description": "A numerical score indicating the AI's confidence in its assessment (0-100)."
+        },
+        "recommendation": {
+          "type": "string",
+          "description": "The AI's recommendation for next steps (e.g., 'Monitor', 'Visit doctor', 'Urgent care')."
+        },
+        "analysisTimestamp": {
+          "type": "string",
+          "description": "The timestamp when this multimodal triage analysis was generated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "sessionId",
+        "riskLevel",
+        "urgencyScore",
+        "aiConfidenceScore",
+        "recommendation",
+        "analysisTimestamp"
+      ]
+    },
+    "Prescription": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Prescription",
+      "type": "object",
+      "description": "Stores details about a user's uploaded prescription.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Prescription entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who owns this prescription. (Relationship: UserProfile 1:N Prescription)"
+        },
+        "prescriptionName": {
+          "type": "string",
+          "description": "The name of the prescribed medication."
+        },
+        "dosage": {
+          "type": "string",
+          "description": "The dosage instructions for the medication."
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Additional instructions for taking the medication."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "The date when the prescription started or is intended to start.",
+          "format": "date-time"
+        },
+        "endDate": {
+          "type": "string",
+          "description": "The date when the prescription ends or is intended to end."
+        },
+        "prescriptionImageUrl": {
+          "type": "string",
+          "description": "URL to an uploaded image of the prescription document.",
+          "format": "uri"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "description": "Timestamp when the prescription details were uploaded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "prescriptionName",
+        "uploadedAt"
+      ]
+    },
+    "VisitNote": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "VisitNote",
+      "type": "object",
+      "description": "Stores details about a user's doctor or hospital visit notes.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the VisitNote entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who owns this visit note. (Relationship: UserProfile 1:N VisitNote)"
+        },
+        "doctorName": {
+          "type": "string",
+          "description": "The name of the doctor visited."
+        },
+        "hospitalName": {
+          "type": "string",
+          "description": "The name of the hospital or clinic visited."
+        },
+        "visitDate": {
+          "type": "string",
+          "description": "The date of the doctor or hospital visit.",
+          "format": "date-time"
+        },
+        "notesContent": {
+          "type": "string",
+          "description": "The textual content or summary of the visit notes."
+        },
+        "noteImageUrl": {
+          "type": "string",
+          "description": "URL to an uploaded image of the handwritten or scanned visit notes.",
+          "format": "uri"
+        },
+        "uploadedAt": {
+          "type": "string",
+          "description": "Timestamp when the visit note was uploaded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "visitDate",
+        "uploadedAt"
+      ]
+    },
+    "Reminder": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Reminder",
+      "type": "object",
+      "description": "Manages user-defined reminders for medication, appointments, or follow-up visits.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Reminder entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who set this reminder. (Relationship: UserProfile 1:N Reminder)"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of reminder (e.g., 'Medicine', 'Appointment', 'FollowUp')."
+        },
+        "title": {
+          "type": "string",
+          "description": "A brief title for the reminder."
+        },
+        "description": {
+          "type": "string",
+          "description": "A more detailed description or specific instructions for the reminder."
+        },
+        "reminderDateTime": {
+          "type": "string",
+          "description": "The specific date and time for the reminder to trigger.",
+          "format": "date-time"
+        },
+        "isCompleted": {
+          "type": "boolean",
+          "description": "Indicates if the reminder has been marked as completed."
+        },
+        "relatedEntityId": {
+          "type": "string",
+          "description": "Optional reference to another entity (e.g., Prescription.id, TriageAnalysis.id) that this reminder is associated with."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "type",
+        "title",
+        "reminderDateTime",
+        "isCompleted"
+      ]
+    },
+    "SymptomProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SymptomProgress",
+      "type": "object",
+      "description": "Allows users to log and track the progress of a specific symptom over time.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the SymptomProgress entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who logged this symptom progress. (Relationship: UserProfile 1:N SymptomProgress)"
+        },
+        "triageAnalysisId": {
+          "type": "string",
+          "description": "Reference to the specific TriageAnalysis this progress log is tracking. (Relationship: TriageAnalysis 1:N SymptomProgress)"
+        },
+        "logDate": {
+          "type": "string",
+          "description": "The date and time when the symptom progress was logged.",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "description": "The logged status of the symptom (e.g., 'Improving', 'Same', 'Worsening')."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional additional notes or observations from the user about their symptom."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "triageAnalysisId",
+        "logDate",
+        "status"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/backend/entities/UserProfile"
+          },
+          "description": "Stores individual user profiles. The document ID `{userId}` must match `request.auth.uid` for ownership. Includes denormalized 'id' matching document ID for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user, matching their Firebase Authentication UID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/chatSessions/{chatSessionId}",
+        "definition": {
+          "entityName": "ChatSession",
+          "schema": {
+            "$ref": "#/backend/entities/ChatSession"
+          },
+          "description": "Stores individual conversational sessions for a user. The 'userId' field in the document must match the path's `{userId}` for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this chat session."
+            },
+            {
+              "name": "chatSessionId",
+              "description": "The unique identifier for a specific chat session."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/chatSessions/{chatSessionId}/messages/{messageId}",
+        "definition": {
+          "entityName": "ChatMessage",
+          "schema": {
+            "$ref": "#/backend/entities/ChatMessage"
+          },
+          "description": "Stores individual messages within a chat session. The 'userId' (denormalized from parent ChatSession) and 'sessionId' fields in the document must match the respective path parameters for authorization independence. This ensures secure access without requiring a 'get()' on the parent.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns the parent chat session."
+            },
+            {
+              "name": "chatSessionId",
+              "description": "The unique identifier for the parent chat session."
+            },
+            {
+              "name": "messageId",
+              "description": "The unique identifier for a specific chat message."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/imageAnalyses/{imageAnalysisId}",
+        "definition": {
+          "entityName": "ImageAnalysis",
+          "schema": {
+            "$ref": "#/backend/entities/ImageAnalysis"
+          },
+          "description": "Stores results and metadata of image uploads and analyses. The 'userId' field in the document must match the path's `{userId}` for authorization independence. Includes 'sessionId' for context.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who uploaded the images."
+            },
+            {
+              "name": "imageAnalysisId",
+              "description": "The unique identifier for a specific image analysis record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/triageAnalyses/{triageAnalysisId}",
+        "definition": {
+          "entityName": "TriageAnalysis",
+          "schema": {
+            "$ref": "#/backend/entities/TriageAnalysis"
+          },
+          "description": "Stores multimodal risk engine output for symptom assessments. The 'userId' field in the document must match the path's `{userId}` for authorization independence. Includes 'sessionId' and optional 'imageAnalysisId' for context.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user for whom this triage analysis was conducted."
+            },
+            {
+              "name": "triageAnalysisId",
+              "description": "The unique identifier for a specific triage analysis record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/prescriptions/{prescriptionId}",
+        "definition": {
+          "entityName": "Prescription",
+          "schema": {
+            "$ref": "#/backend/entities/Prescription"
+          },
+          "description": "Stores details about a user's uploaded prescriptions. The 'userId' field in the document must match the path's `{userId}` for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this prescription record."
+            },
+            {
+              "name": "prescriptionId",
+              "description": "The unique identifier for a specific prescription record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/visitNotes/{visitNoteId}",
+        "definition": {
+          "entityName": "VisitNote",
+          "schema": {
+            "$ref": "#/backend/entities/VisitNote"
+          },
+          "description": "Stores details about a user's doctor or hospital visit notes. The 'userId' field in the document must match the path's `{userId}` for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this visit note record."
+            },
+            {
+              "name": "visitNoteId",
+              "description": "The unique identifier for a specific visit note record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/reminders/{reminderId}",
+        "definition": {
+          "entityName": "Reminder",
+          "schema": {
+            "$ref": "#/backend/entities/Reminder"
+          },
+          "description": "Manages user-defined reminders. The 'userId' field in the document must match the path's `{userId}` for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who set this reminder."
+            },
+            {
+              "name": "reminderId",
+              "description": "The unique identifier for a specific reminder."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/symptomProgress/{symptomProgressId}",
+        "definition": {
+          "entityName": "SymptomProgress",
+          "schema": {
+            "$ref": "#/backend/entities/SymptomProgress"
+          },
+          "description": "Allows users to log and track symptom progress over time. The 'userId' field in the document must match the path's `{userId}` for authorization independence. Includes 'triageAnalysisId' for context.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who logged this symptom progress."
+            },
+            {
+              "name": "symptomProgressId",
+              "description": "The unique identifier for a specific symptom progress log entry."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The recommended Firestore structure for DermSight prioritizes security, scalability, and debuggability by adhering strictly to the core design principles. The primary strategy employed is **Path-Based Ownership** combined with **Denormalization for Authorization Independence**.\n\nEvery user's data is housed under a top-level `users` collection, where each document ID (`{userId}`) directly corresponds to the authenticated user's Firebase UID (`request.auth.uid`). This forms the root of all personal data, ensuring strong data segregation and explicit ownership.\n\nAll subsequent collections for user-specific entities (e.g., `chatSessions`, `imageAnalyses`, `triageAnalyses`, `prescriptions`, `visitNotes`, `reminders`, `symptomProgress`) are created as subcollections directly under the respective user's profile: `/users/{userId}/<collectionName>/{documentId}`. This hierarchical structure immediately binds all data to its owner, simplifying security rules immensely.\n\n**Authorization Independence (CRITICAL)** is achieved by denormalizing the `userId` into *every* document within these user-owned subcollections. For instance, a `ChatSession` document located at `/users/{userId}/chatSessions/{chatSessionId}` will explicitly contain a `userId` field whose value matches both `request.auth.uid` and the `{userId}` wildcard in its path. This eliminates the need for `get()` operations in security rules to check parent ownership, thereby preventing broken atomic operations and significantly easing debugging.\n\nFor `ChatMessage`, which is a subcollection of `ChatSession` (i.e., `/users/{userId}/chatSessions/{chatSessionId}/messages/{messageId}`), the `userId` attribute from the `ChatSession` is also denormalized into each `ChatMessage` document. While the provided schema for `ChatMessage` does not explicitly list `userId`, this is a critical architectural adjustment required to fulfill the Authorization Independence mandate. Without this denormalization, a security rule for `ChatMessage` would need to perform a `get()` on its parent `ChatSession` document to verify ownership, violating the principle.\n\n**QAPs (Query-Authorization Pairs)** are inherently supported by this structure. Because all user-specific data resides within `/users/{userId}/...`, any `list` operation on a collection like `/users/{userId}/chatSessions` will automatically be scoped to the authenticated user's data. Security rules can simply check `allow list: if request.auth.uid == userId;` (where `userId` is a path variable), which is a performant and secure pattern. This means that users can only query their own data, and the database acts as the filter, preventing over-fetching and unauthorized access.\n\n**Structural Segregation** is maintained as all documents within a given subcollection (e.g., all `ChatSession` documents under a user) share the same security posture (owner-access only). There is no mixing of different access requirements within the same collection.\n\n**Access Modeling** consistently uses path-based ownership for all private and user-owned data, continuing the hierarchy for nested data like `ChatMessage`.\n\n**Data Clarity** is ensured through descriptive wildcards (e.g., `{userId}`, `{chatSessionId}`) and explicit `status` fields where applicable. The schema adjustments for denormalized `userId` are highlighted to ensure robust rule writing."
+  }
+}
