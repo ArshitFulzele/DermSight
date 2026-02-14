@@ -6,11 +6,6 @@ export type Analysis = {
   symptoms: string;
 };
 
-export const patient = {
-  name: 'Jane Doe',
-  age: 34,
-};
-
 export const pastAnalyses: Analysis[] = [
   {
     id: '1',

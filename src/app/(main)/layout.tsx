@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import React, { useEffect } from "react";
+import { doc } from "firebase/firestore";
+import { useUser, useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import {
   Avatar,
   AvatarFallback,
@@ -19,16 +22,17 @@ import {
   SidebarFooter,
   SidebarTrigger
 } from "@/components/ui/sidebar";
-import { HeartPulse, LayoutDashboard, Stethoscope, Bell, TrendingUp } from "lucide-react";
-import { patient } from "@/lib/data";
+import { HeartPulse, LayoutDashboard, Stethoscope, Bell, TrendingUp, Cog, User } from "lucide-react";
 import { PlaceHolderImages } from "@/lib/placeholder-images";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const navItems = [
   { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/triage", icon: Stethoscope, label: "AI Triage" },
   { href: "/reminders", icon: Bell, label: "Reminders" },
   { href: "/progress", icon: TrendingUp, label: "Progress" },
+  { href: "/settings", icon: Cog, label: "Settings" },
 ];
 
 export default function AppLayout({
@@ -37,7 +41,38 @@ export default function AppLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+
+  const userProfileRef = useMemoFirebase(
+    () => (user ? doc(firestore, "users", user.uid) : null),
+    [firestore, user]
+  );
+  const { data: userProfile } = useDoc(userProfileRef);
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [isUserLoading, user, router]);
+
+  useEffect(() => {
+    if (userProfile?.themePreference) {
+      document.documentElement.classList.remove("light", "dark");
+      document.documentElement.classList.add(userProfile.themePreference);
+    }
+  }, [userProfile]);
+
   const avatarImage = PlaceHolderImages.find(img => img.id === 'avatar-1');
+
+  if (isUserLoading || !user) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <HeartPulse className="animate-pulse h-12 w-12 text-primary" />
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -71,12 +106,21 @@ export default function AppLayout({
         <SidebarFooter className="p-4">
            <div className="flex items-center gap-3">
               <Avatar className="size-9">
-                {avatarImage && <AvatarImage src={avatarImage.imageUrl} data-ai-hint={avatarImage.imageHint} alt={patient.name} />}
-                <AvatarFallback>{patient.name.charAt(0)}</AvatarFallback>
+                {avatarImage && <AvatarImage src={avatarImage.imageUrl} data-ai-hint={avatarImage.imageHint} alt={userProfile?.name || ""} />}
+                <AvatarFallback>{userProfile ? userProfile.name.charAt(0) : <User />}</AvatarFallback>
               </Avatar>
               <div className="flex flex-col overflow-hidden">
-                <span className="truncate font-semibold text-sidebar-foreground">{patient.name}</span>
-                <span className="text-xs text-sidebar-foreground/70">Patient</span>
+                {userProfile ? (
+                  <>
+                    <span className="truncate font-semibold text-sidebar-foreground">{userProfile.name}</span>
+                    <span className="text-xs text-sidebar-foreground/70">Patient</span>
+                  </>
+                ) : (
+                  <>
+                    <Skeleton className="h-5 w-24 mb-1" />
+                    <Skeleton className="h-3 w-16" />
+                  </>
+                )}
               </div>
             </div>
         </SidebarFooter>

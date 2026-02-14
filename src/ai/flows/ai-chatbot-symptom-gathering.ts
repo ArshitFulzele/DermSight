@@ -38,9 +38,9 @@ const ChatbotSymptomGatheringOutputSchema = z.object({
     'COMPLETE'
   ]).describe('An identifier indicating what type of information the AI is currently asking for, or "COMPLETE" if gathering is done.'),
   gatheredInfo: z.object({
-    symptomDescription: z.string().optional().nullable().describe('The user\u0027s initial description of their symptom.'),
+    symptomDescription: z.string().optional().nullable().describe('The user\u0s27s initial description of their symptom.'),
     areaOfInterest: z.string().optional().nullable().describe('Whether the symptom relates to haircare or skincare.'),
-    skinOrScalpType: z.string().optional().nullable().describe('The user\u0027s skin type or scalp type.'),
+    skinOrScalpType: z.string().optional().nullable().describe('The user\u0s27s skin type or scalp type.'),
     symptomOnset: z.string().optional().nullable().describe('When the symptom started.'),
     painItchSpread: z.string().optional().nullable().describe('Description of whether the symptom is painful, itchy, or spreading.'),
     feverAllergies: z.string().optional().nullable().describe('Information about any fever or known allergies.'),

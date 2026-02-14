@@ -16,13 +16,26 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { patient, pastAnalyses } from "@/lib/data";
+import { pastAnalyses } from "@/lib/data";
 import { User, Calendar, Stethoscope, Bell, TrendingUp } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { PlaceHolderImages } from "@/lib/placeholder-images";
+import { useUser, useDoc, useMemoFirebase } from "@/firebase";
+import { doc } from "firebase/firestore";
+import { useFirestore } from "@/firebase/provider";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DashboardPage() {
+  const { user } = useUser();
+  const firestore = useFirestore();
+
+  const userProfileRef = useMemoFirebase(
+    () => (user ? doc(firestore, "users", user.uid) : null),
+    [firestore, user]
+  );
+  const { data: userProfile, isLoading } = useDoc(userProfileRef);
+
   const avatarImage = PlaceHolderImages.find(img => img.id === 'avatar-1');
 
   const getRiskBadgeVariant = (riskLevel: string) => {
@@ -37,14 +50,23 @@ export default function DashboardPage() {
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center gap-4 space-y-0">
              <Avatar className="h-12 w-12">
-                {avatarImage && <AvatarImage src={avatarImage.imageUrl} data-ai-hint={avatarImage.imageHint} alt={patient.name} />}
-                <AvatarFallback>{patient.name.charAt(0)}</AvatarFallback>
+                {avatarImage && <AvatarImage src={avatarImage.imageUrl} data-ai-hint={avatarImage.imageHint} alt={userProfile?.name || ""} />}
+                <AvatarFallback>{userProfile?.name?.charAt(0) || <User />}</AvatarFallback>
               </Avatar>
             <div className="grid gap-1">
-                <CardTitle>Welcome, {patient.name}!</CardTitle>
-                <CardDescription>
-                Your personal health dashboard. Here you can start a new AI Triage and manage your health journey.
-                </CardDescription>
+              {isLoading ? (
+                <>
+                  <Skeleton className="h-7 w-48" />
+                  <Skeleton className="h-5 w-full" />
+                </>
+              ) : (
+                <>
+                  <CardTitle>Welcome, {userProfile?.name || 'User'}!</CardTitle>
+                  <CardDescription>
+                  Your personal health dashboard. Here you can start a new AI Triage and manage your health journey.
+                  </CardDescription>
+                </>
+              )}
             </div>
           </CardHeader>
           <CardContent>
@@ -63,14 +85,25 @@ export default function DashboardPage() {
                 <CardTitle>Patient Information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-                <div className="flex items-center">
-                <User className="mr-3 h-5 w-5 text-muted-foreground" />
-                <span>{patient.name}</span>
-                </div>
-                <div className="flex items-center">
-                <Calendar className="mr-3 h-5 w-5 text-muted-foreground" />
-                <span>{patient.age} years old</span>
-                </div>
+              {isLoading ? (
+                <>
+                  <div className="flex items-center"><User className="mr-3 h-5 w-5 text-muted-foreground" /> <Skeleton className="h-5 w-24" /></div>
+                  <div className="flex items-center"><Calendar className="mr-3 h-5 w-5 text-muted-foreground" /> <Skeleton className="h-5 w-20" /></div>
+                </>
+              ) : userProfile ? (
+                <>
+                  <div className="flex items-center">
+                    <User className="mr-3 h-5 w-5 text-muted-foreground" />
+                    <span>{userProfile.name}</span>
+                  </div>
+                  <div className="flex items-center">
+                    <Calendar className="mr-3 h-5 w-5 text-muted-foreground" />
+                    <span>{userProfile.age} years old</span>
+                  </div>
+                </>
+              ) : (
+                <p>No profile data.</p>
+              )}
             </CardContent>
             </Card>
             <Card>
