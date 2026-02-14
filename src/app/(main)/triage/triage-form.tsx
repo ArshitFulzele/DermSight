@@ -86,8 +86,7 @@ export function TriageForm() {
 
     try {
       const response = await aiChatbotSymptomGathering({
-        ...gatheredInfo,
-        lastUserMessage: lastUserMessage || null,
+        gatheredInfo: gatheredInfo,
         conversationHistory: newMessages,
       });
 
