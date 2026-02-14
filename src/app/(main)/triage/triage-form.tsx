@@ -23,7 +23,9 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { patient } from "@/lib/data";
+import { useUser, useDoc, useMemoFirebase } from "@/firebase";
+import { doc, } from "firebase/firestore";
+import { useFirestore } from "@/firebase/provider";
 import { Loader2, Bot, User, Check, Image as ImageIcon, Upload, Send, AlertTriangle, ShieldCheck, ShieldAlert, FileWarning, ArrowRight } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
@@ -38,6 +40,11 @@ export function TriageForm() {
   const [step, setStep] = useState<TriageStep>('chat');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const userProfileRef = useMemoFirebase(() => (user ? doc(firestore, 'users', user.uid) : null), [firestore, user]);
+  const { data: userProfile } = useDoc(userProfileRef);
 
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -61,40 +68,51 @@ export function TriageForm() {
   
   useEffect(() => {
     // Initial bot message
-    handleChatSubmit(undefined, "Welcome! Please describe your symptom.");
+    handleChatSubmit();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleChatSubmit = async (lastUserMessage?: string, initialMessage?: string) => {
+  const handleChatSubmit = async (lastUserMessage?: string) => {
+    const newMessages: Message[] = lastUserMessage
+      ? [...messages, { role: 'user', content: lastUserMessage }]
+      : messages;
+
     if (lastUserMessage) {
-      setMessages((prev) => [...prev, { role: 'user', content: lastUserMessage }]);
-      setUserInput("");
+      setMessages(newMessages);
+      setUserInput('');
     }
     
     setIsLoading(true);
 
     try {
-        const response = await aiChatbotSymptomGathering({
-            ...gatheredInfo,
-            lastUserMessage: lastUserMessage || null,
-        });
+      const response = await aiChatbotSymptomGathering({
+        ...gatheredInfo,
+        lastUserMessage: lastUserMessage || null,
+        conversationHistory: newMessages,
+      });
 
-        const aiMessage = initialMessage || response.aiResponse;
-        setMessages((prev) => [...prev, { role: 'ai', content: aiMessage }]);
-        setGatheredInfo(response.gatheredInfo);
+      setMessages([...newMessages, { role: 'ai', content: response.aiResponse }]);
+      setGatheredInfo(response.gatheredInfo);
 
-        if (response.isConversationComplete) {
-            setTimeout(() => setStep('image'), 2000);
-        }
-    } catch (error) {
+      if (response.isConversationComplete) {
         toast({
-            variant: "destructive",
-            title: "Chatbot Error",
-            description: "Could not get a response from the AI. Please try again.",
+          title: "Symptom gathering complete!",
+          description: "Please proceed to the next step.",
         });
-        setMessages(prev => prev.slice(0, -1)); // remove user message on error
+        setTimeout(() => setStep('image'), 2000);
+      }
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Chatbot Error',
+        description:
+          'Could not get a response from the AI. Please try again.',
+      });
+      if (lastUserMessage) {
+        setMessages(messages); // Revert optimistic update
+      }
     } finally {
-        setIsLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -132,7 +150,7 @@ export function TriageForm() {
   };
 
   const generateRiskAssessment = async () => {
-    if (!gatheredInfo || !imageAnalysisResult) return;
+    if (!gatheredInfo || !imageAnalysisResult || !userProfile) return;
     setIsLoading(true);
     try {
         const chatbotSummary = Object.entries(gatheredInfo)
@@ -143,8 +161,8 @@ export function TriageForm() {
         const result = await multimodalRiskAssessment({
             chatbotSummary,
             imageClassification: imageAnalysisResult.overallClassification,
-            patientAge: patient.age,
-            patientName: patient.name,
+            patientAge: userProfile.age,
+            patientName: userProfile.name,
         });
         setRiskAssessmentResult(result);
         setStep('summary');

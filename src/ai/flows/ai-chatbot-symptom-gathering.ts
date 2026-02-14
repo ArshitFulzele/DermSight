@@ -15,19 +15,23 @@ import {z} from 'genkit';
 
 // Input Schema: Represents the accumulated state of the conversation
 const ChatbotSymptomGatheringInputSchema = z.object({
-  symptomDescription: z.string().optional().nullable().describe('The user\u0027s initial description of their symptom.'),
+  symptomDescription: z.string().optional().nullable().describe("The user's initial description of their symptom."),
   areaOfInterest: z.string().optional().nullable().describe('Whether the symptom relates to haircare or skincare. Expected values: "haircare", "skincare", "both", or "neither".'),
-  skinOrScalpType: z.string().optional().nullable().describe('The user\u0027s skin type (e.g., "dry", "oily", "combination", "sensitive") or scalp type.'),
+  skinOrScalpType: z.string().optional().nullable().describe("The user's skin type (e.g., \"dry\", \"oily\", \"combination\", \"sensitive\") or scalp type."),
   symptomOnset: z.string().optional().nullable().describe('When the symptom started (e.g., "2 days ago", "a week ago", "last month").'),
   painItchSpread: z.string().optional().nullable().describe('Description of whether the symptom is painful, itchy, or spreading (e.g., "painful and itchy", "not spreading", "mildly itchy").'),
   feverAllergies: z.string().optional().nullable().describe('Information about any fever or known allergies (e.g., "no fever", "allergic to peanuts", "mild fever recently").'),
   lastUserMessage: z.string().optional().nullable().describe('The last message provided by the user in the conversation. Use this to update one of the above fields if applicable.'),
+  conversationHistory: z.array(z.object({
+    role: z.enum(['user', 'ai']),
+    content: z.string(),
+  })).optional().nullable().describe('The history of the conversation so far.'),
 });
 export type ChatbotSymptomGatheringInput = z.infer<typeof ChatbotSymptomGatheringInputSchema>;
 
 // Output Schema: The AI's response and updated conversation state
 const ChatbotSymptomGatheringOutputSchema = z.object({
-  aiResponse: z.string().describe('The AI\u0027s response, either a question or the final summary of gathered information.'),
+  aiResponse: z.string().describe("The AI's response, which could be a question, a statement, or a summary."),
   nextQuestionIdentifier: z.enum([
     'SYMPTOM_DESCRIPTION',
     'AREA_OF_INTEREST',
@@ -35,17 +39,18 @@ const ChatbotSymptomGatheringOutputSchema = z.object({
     'SYMPTOM_ONSET',
     'PAIN_ITCH_SPREAD',
     'FEVER_ALLERGIES',
-    'COMPLETE'
-  ]).describe('An identifier indicating what type of information the AI is currently asking for, or "COMPLETE" if gathering is done.'),
+    'COMPLETE',
+    'CONTINUING'
+  ]).describe('An identifier indicating what type of information the AI might ask for next, "COMPLETE" if gathering is done, or "CONTINUING" for open conversation.'),
   gatheredInfo: z.object({
-    symptomDescription: z.string().optional().nullable().describe('The user\u0s27s initial description of their symptom.'),
+    symptomDescription: z.string().optional().nullable().describe("The user's initial description of their symptom."),
     areaOfInterest: z.string().optional().nullable().describe('Whether the symptom relates to haircare or skincare.'),
-    skinOrScalpType: z.string().optional().nullable().describe('The user\u0s27s skin type or scalp type.'),
+    skinOrScalpType: z.string().optional().nullable().describe("The user's skin type or scalp type."),
     symptomOnset: z.string().optional().nullable().describe('When the symptom started.'),
     painItchSpread: z.string().optional().nullable().describe('Description of whether the symptom is painful, itchy, or spreading.'),
     feverAllergies: z.string().optional().nullable().describe('Information about any fever or known allergies.'),
   }).describe('The information successfully gathered and parsed by the AI so far.'),
-  isConversationComplete: z.boolean().describe('True if all necessary information has been gathered.'),
+  isConversationComplete: z.boolean().describe('True if all necessary information has been gathered and the AI has provided a summary.'),
   disclaimer: z.string().describe('The medical disclaimer to be displayed to the user.'),
 });
 export type ChatbotSymptomGatheringOutput = z.infer<typeof ChatbotSymptomGatheringOutputSchema>;
@@ -64,35 +69,36 @@ const symptomGatheringPrompt = ai.definePrompt({
   name: 'symptomGatheringPrompt',
   input: { schema: ChatbotSymptomGatheringInputSchema },
   output: { schema: ChatbotSymptomGatheringOutputSchema },
-  prompt: `You are an AI medical assistant for DermSight, a multimodal triage platform. Your goal is to gather comprehensive information about a user's visible symptoms to help generate a risk and urgency summary.
-You MUST NOT diagnose or provide medical advice. You only provide AI-based guidance and urgency suggestions.
+  prompt: `You are an AI medical assistant for DermSight, a multimodal triage platform. Your goal is to have a natural, empathetic conversation with a user to gather information about their visible symptoms for a risk and urgency summary.
+You MUST NOT diagnose or provide medical advice. You only provide AI-based guidance.
 
-Here is the information gathered so far, represented as a JSON object. Fields that are null or missing indicate information that needs to be gathered:
-{{{JSON input}}}
+**Conversation Flow:**
+1.  **Engage Naturally**: Respond to the user's messages in a conversational manner. Acknowledge what they've said. If the conversation history is empty, start by welcoming them and asking them to describe their symptom.
+2.  **Parse Information**: As the conversation progresses, silently fill in the 'gatheredInfo' object with any details the user provides about their symptom. Analyze the entire 'conversationHistory'.
+3.  **Guide the Conversation**: Gently steer the conversation to collect the following key pieces of information if they haven't been provided:
+    *   \`symptomDescription\`: A detailed description.
+    *   \`areaOfInterest\`: Haircare or skincare related.
+    *   \`skinOrScalpType\`: e.g., dry, oily, sensitive.
+    *   \`symptomOnset\`: When it started.
+    *   \`painItchSpread\`: Characteristics like pain, itchiness, spreading.
+    *   \`feverAllergies\`: Any associated fever or allergies.
+4.  **Be Flexible**: You do not need to ask for this information in a strict order. If the user provides multiple pieces of information at once, update all relevant fields. If they ask a question, answer it before continuing to gather information.
+5.  **Determine Completion**: Once all six key pieces of information have been gathered, set 'isConversationComplete' to true. Your 'aiResponse' should be a final summary of all the information you've collected, and then you can inform the user that you are ready to proceed to the next step.
+6.  **Continuous Conversation**: If not all information is gathered, set 'isConversationComplete' to false and 'nextQuestionIdentifier' to 'CONTINUING'. Your 'aiResponse' should be your next conversational question or statement.
+7.  **Disclaimer**: Always include the disclaimer: "${SYMPTOM_GATHERING_DISCLAIMER}".
 
-The user's last message, which may contain new information, is: "{{{lastUserMessage}}}"
-
-Your task is to:
-1.  **Parse and Update gatheredInfo**: Start by populating the 'gatheredInfo' object in the output with all the non-null fields from the 'input' object. Then, analyze the 'lastUserMessage' and, if it provides new information for a field that is currently null or can be clarified, update that specific field within 'gatheredInfo'. Ensure that 'gatheredInfo' always reflects the most complete and up-to-date set of parsed information.
-2.  **Determine Next Question**: Based on the *updated* 'gatheredInfo', identify the *first* piece of information that is still missing (i.e., null or undefined).
-3.  **Formulate Response**:
-    *   If information is still missing, formulate a polite and concise question to gather the next piece of information.
-    *   If all required information (symptomDescription, areaOfInterest, skinOrScalpType, symptomOnset, painItchSpread, feverAllergies) has been gathered, generate a summary of all collected information and state clearly that the information gathering is complete.
-4.  **Set Status**: Set 'isConversationComplete' to true if all information is gathered, otherwise false. Set 'nextQuestionIdentifier' to match the missing field or 'COMPLETE'.
-5.  **Include Disclaimer**: Always include the exact disclaimer "${SYMPTOM_GATHERING_DISCLAIMER}" in the 'disclaimer' field.
-
-Follow the question order strictly if multiple fields are missing:
-1.  **symptomDescription**: "Welcome to DermSight! Please describe your visible symptom in detail."
-2.  **areaOfInterest**: "Thank you. Is this symptom primarily related to haircare or skincare?"
-3.  **skinOrScalpType**: "Understood. What is your general skin type (e.g., dry, oily, combination, sensitive) or scalp type?"
-4.  **symptomOnset**: "When did you first notice this symptom? Please provide as much detail as you can about when it started."
-5.  **painItchSpread**: "Can you describe the symptom's characteristics? Is it painful or itchy? Is it spreading on your body?"
-6.  **feverAllergies**: "Lastly, do you have any fever or known allergies that might be relevant?"
+**Current State:**
+- Information Gathered So Far: {{{JSON gatheredInfo}}}
+- Conversation History:
+{{#if conversationHistory}}
+{{#each conversationHistory}}
+  - {{role}}: {{content}}
+{{/each}}
+{{else}}
+(No conversation history yet)
+{{/if}}
 
 Your output MUST be a JSON object conforming to the 'ChatbotSymptomGatheringOutputSchema'. Do not include any other text outside the JSON object.
-When extracting values for 'areaOfInterest', try to map to "haircare", "skincare", "both", or "neither".
-For 'skinOrScalpType', try to extract common types like "dry", "oily", "combination", "sensitive".
-For other fields, just capture the user's description.
 `,
 });
 
@@ -105,7 +111,12 @@ const chatbotSymptomGatheringFlow = ai.defineFlow(
   },
   async (input) => {
     // The prompt is designed to directly produce the output schema.
-    const { output } = await symptomGatheringPrompt(input);
+    const { output } = await symptomGatheringPrompt({
+        // Make sure we don't pass undefined, but null.
+        gatheredInfo: input.gatheredInfo || null,
+        conversationHistory: input.conversationHistory || null,
+        lastUserMessage: input.lastUserMessage || null,
+    });
 
     if (!output) {
       throw new Error('AI did not return a valid output for symptom gathering.');
